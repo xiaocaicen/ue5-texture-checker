@@ -1,0 +1,1787 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UE5 贴图资源合规检查修正工具</title>
+<style>
+:root {
+  --bg-primary: #f5f6fa;
+  --bg-secondary: #ffffff;
+  --bg-card: #ffffff;
+  --bg-hover: #f0f2f8;
+  --bg-input: #f5f6fa;
+  --border-color: #dce0ea;
+  --text-primary: #1a1a2e;
+  --text-secondary: #5a6378;
+  --text-muted: #8b92a5;
+  --accent: #2979ff;
+  --accent-hover: #1565c0;
+  --green: #43a047;
+  --green-bg: rgba(67,160,71,0.10);
+  --red: #e53935;
+  --red-bg: rgba(229,57,53,0.08);
+  --yellow: #f9a825;
+  --yellow-bg: rgba(249,168,37,0.10);
+  --shadow: 0 2px 8px rgba(0,0,0,0.08);
+  --radius: 8px;
+  --radius-sm: 4px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  min-height: 100vh;
+  line-height: 1.5;
+}
+/* Header */
+.header {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.header-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.header-title .icon { font-size: 24px; }
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+  user-select: none;
+}
+.btn:hover { background: var(--bg-hover); border-color: var(--accent); }
+.btn:active { transform: scale(0.97); }
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-outline { border-color: var(--border-color); color: var(--text-secondary); }
+.btn-outline:hover { background: var(--bg-hover); border-color: var(--text-muted); }
+.btn-danger { border-color: var(--red); color: var(--red); }
+.btn-danger:hover { background: var(--red-bg); }
+.btn-success { border-color: var(--green); color: var(--green); }
+.btn-success:hover { background: var(--green-bg); }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+/* Drop Zone */
+.drop-zone {
+  margin: 20px 24px;
+  border: 2px dashed var(--border-color);
+  border-radius: var(--radius);
+  padding: 48px 24px;
+  text-align: center;
+  transition: all 0.2s;
+  cursor: pointer;
+  background: var(--bg-secondary);
+}
+.drop-zone.drag-over {
+  border-color: var(--accent);
+  background: rgba(79,195,247,0.06);
+}
+.drop-zone .drop-icon { font-size: 48px; margin-bottom: 12px; }
+.drop-zone .drop-title {
+  font-size: 16px;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+.drop-zone .drop-hint {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 16px;
+}
+.drop-zone .drop-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+/* Stats Bar */
+.stats-bar {
+  margin: 0 24px;
+  padding: 12px 16px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.stats-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.stats-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stat-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.stat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.stat-dot.total { background: var(--accent); }
+.stat-dot.pass { background: var(--green); }
+.stat-dot.fail { background: var(--red); }
+.stat-value { font-weight: 600; }
+/* Resource List */
+.resource-list {
+  margin: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 80px;
+}
+.resource-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: 32px auto 1fr auto;
+  gap: 14px;
+  align-items: center;
+  transition: border-color 0.15s;
+}
+.resource-item:hover { border-color: var(--accent); }
+.resource-item.is-pass { border-left: 3px solid var(--green); }
+.resource-item.is-fail { border-left: 3px solid var(--red); }
+.resource-item.is-skip { border-left: 3px solid var(--yellow); }
+/* Checkbox */
+.checkbox-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.checkbox-wrap input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+/* Thumbnail */
+.thumb-group {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-shrink: 0;
+}
+.thumb-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.thumb-label {
+  font-size: 9px;
+  color: var(--text-muted);
+  text-align: center;
+  white-space: nowrap;
+}
+.thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: repeating-conic-gradient(#e8e8e8 0% 25%, #f5f5f5 0% 50%) 50% / 12px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.thumb-arrow {
+  color: var(--text-muted);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+/* Info */
+.resource-info {
+  min-width: 0;
+}
+.resource-name {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+.resource-path {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 6px;
+}
+.resource-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.tag-green { background: var(--green-bg); color: var(--green); }
+.tag-red { background: var(--red-bg); color: var(--red); }
+.tag-yellow { background: var(--yellow-bg); color: var(--yellow); }
+.tag-neutral {
+  background: rgba(90,99,120,0.08);
+  color: var(--text-secondary);
+}
+.arrow-tag { color: var(--text-muted); font-size: 11px; }
+/* Actions */
+.resource-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.custom-size {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.size-input {
+  width: 64px;
+  padding: 4px 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: center;
+  outline: none;
+}
+.size-input:focus { border-color: var(--accent); }
+.lock-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.15s;
+}
+.lock-btn.locked { color: var(--accent); border-color: var(--accent); }
+.lock-btn.unlocked { color: var(--text-muted); border-color: var(--border-color); opacity: 0.5; text-decoration: line-through; }
+/* Bottom Bar */
+.bottom-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border-color);
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 100;
+}
+.bottom-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bottom-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Toast */
+.toast-container {
+  position: fixed;
+  top: 72px;
+  right: 24px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast {
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  animation: toastIn 0.25s ease;
+  max-width: 360px;
+  box-shadow: var(--shadow);
+}
+.toast.success { background: var(--green); color: #fff; }
+.toast.error { background: var(--red); color: #fff; }
+.toast.info { background: var(--accent); color: #fff; }
+.toast.warning { background: var(--yellow); color: #fff; }
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(40px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+/* Empty State */
+.empty-state {
+  text-align: center;
+  padding: 60px 24px;
+  color: var(--text-muted);
+}
+.empty-state .empty-icon { font-size: 48px; margin-bottom: 12px; }
+/* Progress Overlay */
+.progress-overlay {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.6);
+  z-index: 500;
+  align-items: center;
+  justify-content: center;
+}
+.progress-overlay.active { display: flex; }
+.progress-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 32px 40px;
+  text-align: center;
+  min-width: 300px;
+}
+.progress-bar-wrap {
+  width: 100%;
+  height: 6px;
+  background: var(--bg-input);
+  border-radius: 3px;
+  margin: 16px 0 8px;
+  overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transition: width 0.2s;
+  width: 0%;
+}
+.progress-text { font-size: 13px; color: var(--text-secondary); }
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #f0f0f0; }
+::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #aaa; }
+/* Responsive */
+@media (max-width: 900px) {
+  .resource-item {
+    grid-template-columns: 32px auto 1fr;
+    grid-template-rows: auto auto;
+  }
+  .resource-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .thumb-group { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-title">
+    <span class="icon">🎨</span>
+    <span>UE5 贴图合规检查工具</span>
+  </div>
+  <div class="header-actions">
+    <button class="btn" onclick="importFiles()" title="选择图片文件">📁 选择文件</button>
+    <button class="btn" onclick="importFolder()" title="选择文件夹">📂 选择文件夹</button>
+  </div>
+</div>
+
+<!-- Drop Zone -->
+<div class="drop-zone" id="dropZone">
+  <div class="drop-icon">📥</div>
+  <div class="drop-title">拖拽文件或文件夹到此区域</div>
+  <div class="drop-hint">支持 PNG / JPG / JPEG / TGA / BMP / TIFF / PSD 格式</div>
+  <div class="drop-actions">
+    <button class="btn" onclick="importFiles()">📁 选择文件</button>
+    <button class="btn" onclick="importFolder()">📂 选择文件夹</button>
+  </div>
+</div>
+
+<!-- Stats Bar -->
+<div class="stats-bar" id="statsBar" style="display:none;">
+  <div class="stats-left">
+    <div class="stat-item">
+      <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this.checked)" title="全选/取消全选">
+      <label for="selectAll" style="cursor:pointer;font-size:13px;">全选</label>
+    </div>
+    <div class="stat-item">
+      <span class="stat-dot total"></span>
+      总计 <span class="stat-value" id="statTotal">0</span>
+    </div>
+    <div class="stat-item">
+      <span class="stat-dot pass"></span>
+      合规 <span class="stat-value" id="statPass">0</span>
+    </div>
+    <div class="stat-item">
+      <span class="stat-dot fail"></span>
+      不合规 <span class="stat-value" id="statFail">0</span>
+    </div>
+    <div class="stat-item" style="color:var(--accent);">
+      已选 <span class="stat-value" id="statSelected">0</span> 个
+    </div>
+  </div>
+  <div class="stats-right">
+    <button class="btn btn-sm btn-danger" onclick="clearAll()">🗑 清空列表</button>
+  </div>
+</div>
+
+<!-- Resource List -->
+<div class="resource-list" id="resourceList"></div>
+
+<!-- Bottom Bar -->
+<div class="bottom-bar" id="bottomBar" style="display:none;">
+  <div class="bottom-left">
+    <div class="stat-item">
+      <span class="stat-dot total"></span>
+      总计 <span class="stat-value" id="statTotal2">0</span>
+    </div>
+    <div class="stat-item">
+      <span class="stat-dot pass"></span>
+      合规 <span class="stat-value" id="statPass2">0</span>
+    </div>
+    <div class="stat-item">
+      <span class="stat-dot fail"></span>
+      不合规 <span class="stat-value" id="statFail2">0</span>
+    </div>
+  </div>
+  <div class="bottom-right">
+    <button class="btn btn-outline" onclick="clearAll()">🗑 清空列表</button>
+    <button class="btn btn-outline" onclick="batchFixSelected()">⚡ 修复所有勾选项</button>
+    <button class="btn btn-primary" onclick="autoFixAndExport()">🚀 一键修复并导出</button>
+  </div>
+</div>
+
+<!-- Progress Overlay -->
+<div class="progress-overlay" id="progressOverlay">
+  <div class="progress-box">
+    <div style="font-size:15px;font-weight:500;" id="progressTitle">批量处理中…</div>
+    <div class="progress-bar-wrap">
+      <div class="progress-bar-fill" id="progressFill"></div>
+    </div>
+    <div class="progress-text" id="progressText">0 / 0</div>
+  </div>
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- Hidden file inputs -->
+<input type="file" id="fileInput" multiple accept=".png,.jpg,.jpeg,.tga,.bmp,.tiff,.tif,.psd" style="display:none">
+<input type="file" id="folderInput" webkitdirectory style="display:none">
+
+<script>
+// ============ Global State ============
+const state = {
+  resources: [],       // Array of resource objects
+  dirHandle: null,     // Directory handle for File System Access API
+  nextId: 1
+};
+
+const SUPPORTED_EXTENSIONS = ['png','jpg','jpeg','tga','bmp','tiff','tif','psd'];
+
+// ============ Toast System ============
+function showToast(message, type = 'info', duration = 3000) {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transition = 'opacity 0.3s';
+    setTimeout(() => toast.remove(), 300);
+  }, duration);
+}
+
+// ============ File Extension Helpers ============
+function getExtension(filename) {
+  return filename.split('.').pop().toLowerCase();
+}
+
+function isSupported(filename) {
+  return SUPPORTED_EXTENSIONS.includes(getExtension(filename));
+}
+
+function getMimeType(extension) {
+  const map = {
+    'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg',
+    'bmp': 'image/bmp', 'tiff': 'image/tiff', 'tif': 'image/tiff',
+    'tga': 'image/x-tga', 'psd': 'image/vnd.adobe.photoshop'
+  };
+  return map[extension] || 'application/octet-stream';
+}
+
+// ============ TGA Parser ============
+function parseTGA(buffer) {
+  const view = new DataView(buffer);
+  const idLength = view.getUint8(0);
+  const imageType = view.getUint8(2);
+  const width = view.getUint16(12, true);
+  const height = view.getUint16(14, true);
+  const bitsPerPixel = view.getUint8(16);
+  const descriptor = view.getUint8(17);
+  const bytesPerPixel = bitsPerPixel / 8;
+  const dataOffset = 18 + idLength;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const imageData = ctx.createImageData(width, height);
+  const data = imageData.data;
+  const raw = new Uint8Array(buffer, dataOffset);
+
+  const isRLE = (imageType === 10 || imageType === 11);
+  const isTopOrigin = (descriptor & 0x20) !== 0;
+
+  if (isRLE) {
+    let pixelIndex = 0;
+    let byteIndex = 0;
+    const totalPixels = width * height;
+    while (pixelIndex < totalPixels && byteIndex < raw.length) {
+      const packet = raw[byteIndex++];
+      const count = (packet & 0x7F) + 1;
+      if (packet & 0x80) {
+        const pixel = readTGAPixel(raw, byteIndex, bytesPerPixel);
+        byteIndex += bytesPerPixel;
+        for (let j = 0; j < count && pixelIndex < totalPixels; j++, pixelIndex++) {
+          setTGAPixel(data, pixelIndex, pixel, width, height, isTopOrigin);
+        }
+      } else {
+        for (let j = 0; j < count && pixelIndex < totalPixels; j++, pixelIndex++) {
+          const pixel = readTGAPixel(raw, byteIndex, bytesPerPixel);
+          byteIndex += bytesPerPixel;
+          setTGAPixel(data, pixelIndex, pixel, width, height, isTopOrigin);
+        }
+      }
+    }
+  } else {
+    for (let i = 0; i < width * height; i++) {
+      const offset = i * bytesPerPixel;
+      const pixel = readTGAPixel(raw, offset, bytesPerPixel);
+      setTGAPixel(data, i, pixel, width, height, isTopOrigin);
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+  return canvas;
+}
+
+function readTGAPixel(raw, offset, bytesPerPixel) {
+  if (bytesPerPixel === 4) {
+    return [raw[offset + 2], raw[offset + 1], raw[offset], raw[offset + 3]];
+  } else if (bytesPerPixel === 3) {
+    return [raw[offset + 2], raw[offset + 1], raw[offset], 255];
+  } else if (bytesPerPixel === 1) {
+    return [raw[offset], raw[offset], raw[offset], 255];
+  }
+  return [0, 0, 0, 255];
+}
+
+function setTGAPixel(data, index, pixel, width, height, isTopOrigin) {
+  const x = index % width;
+  let y = Math.floor(index / width);
+  if (!isTopOrigin) y = height - 1 - y;
+  const offset = (y * width + x) * 4;
+  data[offset] = pixel[0];
+  data[offset + 1] = pixel[1];
+  data[offset + 2] = pixel[2];
+  data[offset + 3] = pixel[3];
+}
+
+function encodeTGA(canvas) {
+  const ctx = canvas.getContext('2d');
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const pixels = imageData.data;
+  const width = canvas.width;
+  const height = canvas.height;
+  const headerSize = 18;
+  const dataSize = width * height * 4;
+  const buffer = new ArrayBuffer(headerSize + dataSize);
+  const view = new DataView(buffer);
+  const output = new Uint8Array(buffer);
+
+  view.setUint8(0, 0);
+  view.setUint8(1, 0);
+  view.setUint8(2, 2);
+  view.setUint16(12, width, true);
+  view.setUint16(14, height, true);
+  view.setUint8(16, 32);
+  view.setUint8(17, 0x28);
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const srcIdx = (y * width + x) * 4;
+      const dstIdx = headerSize + (y * width + x) * 4;
+      output[dstIdx] = pixels[srcIdx + 2];
+      output[dstIdx + 1] = pixels[srcIdx + 1];
+      output[dstIdx + 2] = pixels[srcIdx];
+      output[dstIdx + 3] = pixels[srcIdx + 3];
+    }
+  }
+  return new Blob([buffer], { type: 'image/x-tga' });
+}
+
+// ============ BMP Encoder ============
+function encodeBMP(canvas) {
+  const ctx = canvas.getContext('2d');
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const pixels = imageData.data;
+  const width = canvas.width;
+  const height = canvas.height;
+  const rowSize = Math.ceil((width * 32) / 32) * 4;
+  const dataSize = rowSize * height;
+  const fileSize = 54 + dataSize;
+  const buffer = new ArrayBuffer(fileSize);
+  const view = new DataView(buffer);
+
+  view.setUint8(0, 0x42); view.setUint8(1, 0x4D);
+  view.setUint32(2, fileSize, true);
+  view.setUint32(10, 54, true);
+  view.setUint32(14, 40, true);
+  view.setInt32(18, width, true);
+  view.setInt32(22, height, true);
+  view.setUint16(26, 1, true);
+  view.setUint16(28, 32, true);
+  view.setUint32(34, dataSize, true);
+
+  const data = new Uint8Array(buffer);
+  for (let y = 0; y < height; y++) {
+    const srcRow = y;
+    const dstRow = height - 1 - y;
+    for (let x = 0; x < width; x++) {
+      const srcIdx = (srcRow * width + x) * 4;
+      const dstIdx = 54 + dstRow * rowSize + x * 4;
+      data[dstIdx] = pixels[srcIdx + 2];
+      data[dstIdx + 1] = pixels[srcIdx + 1];
+      data[dstIdx + 2] = pixels[srcIdx];
+      data[dstIdx + 3] = pixels[srcIdx + 3];
+    }
+  }
+  return new Blob([buffer], { type: 'image/bmp' });
+}
+
+// ============ Image Loading ============
+async function loadImageFromFile(file) {
+  const extension = getExtension(file.name);
+
+  if (extension === 'tga') {
+    const buffer = await file.arrayBuffer();
+    return parseTGA(buffer);
+  }
+
+  if (extension === 'psd') {
+    return await loadPSD(file);
+  }
+
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      resolve(canvas);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('无法加载图片: ' + file.name));
+    };
+    img.src = url;
+  });
+}
+
+async function loadPSD(file) {
+  const buffer = await file.arrayBuffer();
+  const view = new DataView(buffer);
+  const signature = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+  if (signature !== '8BPS') throw new Error('无效的 PSD 文件');
+
+  const channels = view.getUint16(12);
+  const height = view.getUint32(14);
+  const width = view.getUint32(18);
+  const depth = view.getUint16(22);
+  const colorMode = view.getUint16(24);
+
+  let offset = 26;
+  const colorDataLength = view.getUint32(offset); offset += 4 + colorDataLength;
+  const resourceLength = view.getUint32(offset); offset += 4 + resourceLength;
+  const layerMaskLength = view.getUint32(offset); offset += 4 + layerMaskLength;
+
+  const compression = view.getUint16(offset); offset += 2;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const imageData = ctx.createImageData(width, height);
+  const pixels = imageData.data;
+  const totalPixels = width * height;
+
+  if (compression === 0) {
+    const channelCount = Math.min(channels, 4);
+    for (let ch = 0; ch < channelCount; ch++) {
+      const targetChannel = ch < 3 ? ch : 3;
+      for (let i = 0; i < totalPixels; i++) {
+        if (offset < buffer.byteLength) {
+          pixels[i * 4 + targetChannel] = view.getUint8(offset++);
+        }
+      }
+    }
+    if (channels < 4) {
+      for (let i = 0; i < totalPixels; i++) pixels[i * 4 + 3] = 255;
+    }
+  } else if (compression === 1) {
+    const scanlineCountsSize = channels * height * 2;
+    const dataStart = offset + scanlineCountsSize;
+    let dataOffset = dataStart;
+    const channelCount = Math.min(channels, 4);
+
+    for (let ch = 0; ch < channelCount; ch++) {
+      const targetChannel = ch < 3 ? ch : 3;
+      let pixelIndex = 0;
+      for (let row = 0; row < height; row++) {
+        let col = 0;
+        while (col < width && dataOffset < buffer.byteLength) {
+          const len = view.getInt8(dataOffset++);
+          if (len >= 0) {
+            const count = len + 1;
+            for (let j = 0; j < count && col < width; j++, col++) {
+              if (dataOffset < buffer.byteLength) {
+                pixels[(pixelIndex + col) * 4 + targetChannel] = view.getUint8(dataOffset++);
+              }
+            }
+          } else if (len > -128) {
+            const count = -len + 1;
+            const val = dataOffset < buffer.byteLength ? view.getUint8(dataOffset++) : 0;
+            for (let j = 0; j < count && col < width; j++, col++) {
+              pixels[(pixelIndex + col) * 4 + targetChannel] = val;
+            }
+          }
+        }
+        pixelIndex += width;
+      }
+    }
+    if (channels < 4) {
+      for (let i = 0; i < totalPixels; i++) pixels[i * 4 + 3] = 255;
+    }
+  } else {
+    for (let i = 0; i < totalPixels; i++) { pixels[i*4]=128; pixels[i*4+1]=128; pixels[i*4+2]=128; pixels[i*4+3]=255; }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+  return canvas;
+}
+
+// ============ Canvas to Blob ============
+async function canvasToBlob(canvas, extension) {
+  if (extension === 'tga') return encodeTGA(canvas);
+  if (extension === 'bmp') return encodeBMP(canvas);
+
+  const mimeMap = {
+    'png': 'image/png',
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'tiff': 'image/png',
+    'tif': 'image/png',
+    'psd': 'image/png'
+  };
+  const mime = mimeMap[extension] || 'image/png';
+  return new Promise(resolve => canvas.toBlob(resolve, mime, 0.95));
+}
+
+// ============ Blank Pixel Detection ============
+function detectBlankRegion(canvas) {
+  const ctx = canvas.getContext('2d');
+  const width = canvas.width;
+  const height = canvas.height;
+  const imageData = ctx.getImageData(0, 0, width, height);
+  const data = imageData.data;
+
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  let hasBlank = false;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 4;
+      const alpha = data[idx + 3];
+      if (alpha > 0) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX < 0) {
+    return { hasBlank: true, contentBounds: null, isEmpty: true };
+  }
+
+  const contentWidth = maxX - minX + 1;
+  const contentHeight = maxY - minY + 1;
+
+  if (contentWidth < width || contentHeight < height) {
+    hasBlank = true;
+  }
+
+  // Also check if there are transparent pixels within the content bounds (internal blanks)
+  // For UE5, we only care about border blank regions, not internal transparency
+  if (minX === 0 && minY === 0 && maxX === width - 1 && maxY === height - 1) {
+    hasBlank = false;
+  }
+
+  return {
+    hasBlank,
+    contentBounds: { x: minX, y: minY, width: contentWidth, height: contentHeight },
+    isEmpty: false
+  };
+}
+
+// ============ Size Calculations ============
+function ceilToMultipleOf4(value) {
+  return Math.ceil(value / 4) * 4;
+}
+
+function isMultipleOf4(value) {
+  return value % 4 === 0;
+}
+
+function analyzeResource(canvas) {
+  const originalWidth = canvas.width;
+  const originalHeight = canvas.height;
+  const isSizeCompliant = isMultipleOf4(originalWidth) && isMultipleOf4(originalHeight);
+
+  const blankInfo = detectBlankRegion(canvas);
+
+  let croppedWidth = originalWidth;
+  let croppedHeight = originalHeight;
+
+  if (blankInfo.hasBlank && blankInfo.contentBounds) {
+    croppedWidth = blankInfo.contentBounds.width;
+    croppedHeight = blankInfo.contentBounds.height;
+  }
+
+  const suggestedWidth = ceilToMultipleOf4(croppedWidth);
+  const suggestedHeight = ceilToMultipleOf4(croppedHeight);
+
+  const needsFix = (suggestedWidth !== originalWidth) || (suggestedHeight !== originalHeight);
+
+  // Special exemption: if after crop+pad, size equals original
+  const isExempt = blankInfo.hasBlank && (suggestedWidth === originalWidth && suggestedHeight === originalHeight);
+
+  return {
+    originalWidth, originalHeight,
+    isSizeCompliant,
+    hasBlank: blankInfo.hasBlank,
+    contentBounds: blankInfo.contentBounds,
+    croppedWidth, croppedHeight,
+    suggestedWidth, suggestedHeight,
+    needsFix,
+    isExempt,
+    isCompliant: isSizeCompliant && !blankInfo.hasBlank,
+    isEmpty: blankInfo.isEmpty
+  };
+}
+
+// ============ Image Processing ============
+function processImage(canvas, analysis) {
+  const { contentBounds, suggestedWidth, suggestedHeight, hasBlank } = analysis;
+
+  const outputCanvas = document.createElement('canvas');
+  outputCanvas.width = suggestedWidth;
+  outputCanvas.height = suggestedHeight;
+  const ctx = outputCanvas.getContext('2d');
+
+  ctx.clearRect(0, 0, suggestedWidth, suggestedHeight);
+
+  if (hasBlank && contentBounds) {
+    const srcX = contentBounds.x;
+    const srcY = contentBounds.y;
+    const srcW = contentBounds.width;
+    const srcH = contentBounds.height;
+
+    const dstX = Math.floor((suggestedWidth - srcW) / 2);
+    const dstY = Math.floor((suggestedHeight - srcH) / 2);
+
+    ctx.drawImage(canvas, srcX, srcY, srcW, srcH, dstX, dstY, srcW, srcH);
+  } else {
+    const dstX = Math.floor((suggestedWidth - canvas.width) / 2);
+    const dstY = Math.floor((suggestedHeight - canvas.height) / 2);
+    ctx.drawImage(canvas, dstX, dstY);
+  }
+
+  return outputCanvas;
+}
+
+function resizeImageNoStretch(canvas, targetWidth, targetHeight) {
+  const outputCanvas = document.createElement('canvas');
+  outputCanvas.width = targetWidth;
+  outputCanvas.height = targetHeight;
+  const ctx = outputCanvas.getContext('2d');
+  ctx.clearRect(0, 0, targetWidth, targetHeight);
+
+  const scaleX = targetWidth / canvas.width;
+  const scaleY = targetHeight / canvas.height;
+  const scale = Math.min(scaleX, scaleY);
+  const scaledW = Math.round(canvas.width * scale);
+  const scaledH = Math.round(canvas.height * scale);
+  const offsetX = Math.floor((targetWidth - scaledW) / 2);
+  const offsetY = Math.floor((targetHeight - scaledH) / 2);
+
+  ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, offsetX, offsetY, scaledW, scaledH);
+  return outputCanvas;
+}
+
+// ============ File Import System ============
+async function importFiles() {
+  try {
+    if (window.showOpenFilePicker) {
+      const handles = await window.showOpenFilePicker({
+        multiple: true,
+        types: [{
+          description: '图片文件',
+          accept: {
+            'image/*': ['.png', '.jpg', '.jpeg', '.tga', '.bmp', '.tiff', '.tif', '.psd']
+          }
+        }]
+      });
+      for (const handle of handles) {
+        const file = await handle.getFile();
+        if (isSupported(file.name)) {
+          await addResource(file, handle, null);
+        }
+      }
+    } else {
+      document.getElementById('fileInput').click();
+    }
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      showToast('导入失败: ' + error.message, 'error');
+    }
+  }
+}
+
+async function importFolder() {
+  try {
+    if (window.showDirectoryPicker) {
+      const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      state.dirHandle = dirHandle;
+      await scanDirectory(dirHandle, dirHandle);
+    } else {
+      document.getElementById('folderInput').click();
+    }
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      showToast('导入失败: ' + error.message, 'error');
+    }
+  }
+}
+
+async function scanDirectory(dirHandle, rootHandle) {
+  for await (const entry of dirHandle.values()) {
+    if (entry.kind === 'file' && isSupported(entry.name)) {
+      const file = await entry.getFile();
+      await addResource(file, entry, rootHandle);
+    } else if (entry.kind === 'directory') {
+      await scanDirectory(entry, rootHandle);
+    }
+  }
+}
+
+// Fallback for non-File System Access API browsers
+document.getElementById('fileInput').addEventListener('change', async function(event) {
+  const files = event.target.files;
+  for (const file of files) {
+    if (isSupported(file.name)) {
+      await addResource(file, null, null);
+    }
+  }
+  this.value = '';
+});
+
+document.getElementById('folderInput').addEventListener('change', async function(event) {
+  const files = event.target.files;
+  for (const file of files) {
+    if (isSupported(file.name)) {
+      await addResource(file, null, null);
+    }
+  }
+  this.value = '';
+});
+
+// ============ Drag & Drop ============
+const dropZone = document.getElementById('dropZone');
+
+dropZone.addEventListener('dragenter', (event) => {
+  event.preventDefault();
+  dropZone.classList.add('drag-over');
+});
+
+dropZone.addEventListener('dragover', (event) => {
+  event.preventDefault();
+  dropZone.classList.add('drag-over');
+});
+
+dropZone.addEventListener('dragleave', () => {
+  dropZone.classList.remove('drag-over');
+});
+
+async function handleDrop(event) {
+  event.preventDefault();
+  dropZone.classList.remove('drag-over');
+
+  const items = event.dataTransfer.items;
+  if (!items || items.length === 0) return;
+
+  // IMPORTANT: DataTransferItem references become invalid after the event handler returns.
+  // We must extract all data synchronously (handles, entries, files) before any await.
+  const pendingWork = [];
+  for (const item of items) {
+    if (item.kind !== 'file') continue;
+
+    if (item.getAsFileSystemHandle) {
+      // Start the async handle retrieval NOW (synchronously initiate the promise)
+      const handlePromise = item.getAsFileSystemHandle().catch(() => null);
+      // Also grab the file synchronously as fallback
+      const fallbackFile = item.getAsFile();
+      pendingWork.push({ type: 'handle', handlePromise, fallbackFile });
+    } else {
+      // webkitGetAsEntry is synchronous - safe to call here
+      const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+      if (entry) {
+        pendingWork.push({ type: 'entry', entry });
+      } else {
+        const file = item.getAsFile();
+        if (file) pendingWork.push({ type: 'file', file });
+      }
+    }
+  }
+
+  // Now process all collected items asynchronously
+  for (const work of pendingWork) {
+    if (work.type === 'handle') {
+      const handle = await work.handlePromise;
+      if (handle) {
+        if (handle.kind === 'directory') {
+          state.dirHandle = handle;
+          await scanDirectory(handle, handle);
+        } else if (handle.kind === 'file' && isSupported(handle.name)) {
+          const file = await handle.getFile();
+          await addResource(file, handle, null);
+        }
+      } else if (work.fallbackFile && isSupported(work.fallbackFile.name)) {
+        await addResource(work.fallbackFile, null, null);
+      }
+    } else if (work.type === 'entry') {
+      await processEntry(work.entry);
+    } else if (work.type === 'file') {
+      if (isSupported(work.file.name)) {
+        await addResource(work.file, null, null);
+      }
+    }
+  }
+}
+
+dropZone.addEventListener('drop', handleDrop);
+
+// Also allow drop on entire body (when resources already loaded and dropZone is hidden)
+document.body.addEventListener('dragover', (event) => {
+  event.preventDefault();
+  if (state.resources.length > 0) {
+    dropZone.style.display = '';
+    dropZone.classList.add('drag-over');
+  }
+});
+document.body.addEventListener('dragleave', (event) => {
+  if (event.relatedTarget === null || !document.body.contains(event.relatedTarget)) {
+    if (state.resources.length > 0) {
+      dropZone.style.display = 'none';
+    }
+    dropZone.classList.remove('drag-over');
+  }
+});
+document.body.addEventListener('drop', async (event) => {
+  if (event.target.closest('.drop-zone')) return; // already handled by dropZone
+  event.preventDefault();
+  dropZone.classList.remove('drag-over');
+  if (state.resources.length > 0) {
+    dropZone.style.display = 'none';
+  }
+  await handleDrop(event);
+});
+
+// Read all directory entries (Chrome readEntries only returns max 100 at a time)
+function readAllEntries(reader) {
+  return new Promise((resolve) => {
+    const allEntries = [];
+    function readBatch() {
+      reader.readEntries((entries) => {
+        if (entries.length === 0) {
+          resolve(allEntries);
+        } else {
+          allEntries.push(...entries);
+          readBatch();
+        }
+      });
+    }
+    readBatch();
+  });
+}
+
+async function processEntry(entry) {
+  if (entry.isFile) {
+    return new Promise(resolve => {
+      entry.file(async (file) => {
+        if (isSupported(file.name)) {
+          await addResource(file, null, null);
+        }
+        resolve();
+      });
+    });
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const entries = await readAllEntries(reader);
+    for (const subEntry of entries) {
+      await processEntry(subEntry);
+    }
+  }
+}
+
+// ============ Resource Management ============
+async function addResource(file, fileHandle, dirHandle) {
+  const resourceId = state.nextId++;
+
+  // Check duplicate by name + size + lastModified
+  const isDuplicate = state.resources.some(r =>
+    r.file.name === file.name &&
+    r.file.size === file.size &&
+    r.file.lastModified === file.lastModified
+  );
+  if (isDuplicate) return;
+
+  let canvas;
+  try {
+    canvas = await loadImageFromFile(file);
+  } catch (error) {
+    showToast(`无法加载 ${file.name}: ${error.message}`, 'error');
+    return;
+  }
+
+  const analysis = analyzeResource(canvas);
+  const thumbnailUrl = createThumbnail(canvas);
+
+  // Generate fixed preview thumbnail if needs fix
+  let fixedThumbnailUrl = '';
+  if (analysis.needsFix && !analysis.isExempt) {
+    const fixedCanvas = processImage(canvas, analysis);
+    fixedThumbnailUrl = createThumbnail(fixedCanvas);
+  }
+
+  const resource = {
+    id: resourceId,
+    file,
+    fileHandle,
+    dirHandle,
+    canvas,
+    analysis,
+    thumbnailUrl,
+    fixedThumbnailUrl,
+    selected: false,
+    customWidth: analysis.suggestedWidth,
+    customHeight: analysis.suggestedHeight,
+    aspectLocked: true,
+    originalAspectRatio: canvas.width / canvas.height
+  };
+
+  state.resources.push(resource);
+  renderResourceItem(resource);
+  updateStats();
+  updateUIVisibility();
+}
+
+function createThumbnail(canvas) {
+  const thumbCanvas = document.createElement('canvas');
+  const maxSize = 56;
+  const scale = Math.min(maxSize / canvas.width, maxSize / canvas.height, 1);
+  thumbCanvas.width = Math.max(1, Math.round(canvas.width * scale));
+  thumbCanvas.height = Math.max(1, Math.round(canvas.height * scale));
+  const ctx = thumbCanvas.getContext('2d');
+  ctx.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+  return thumbCanvas.toDataURL('image/png');
+}
+
+// ============ Rendering ============
+function renderResourceItem(resource) {
+  const list = document.getElementById('resourceList');
+  const item = document.createElement('div');
+  item.id = `resource-${resource.id}`;
+  item.className = 'resource-item';
+  updateItemClass(item, resource);
+  item.innerHTML = buildItemHTML(resource);
+  list.appendChild(item);
+  bindItemEvents(item, resource);
+}
+
+let isRefreshing = false;
+function refreshResourceItem(resource) {
+  const item = document.getElementById(`resource-${resource.id}`);
+  if (!item) return;
+  isRefreshing = true;
+  updateItemClass(item, resource);
+  item.innerHTML = buildItemHTML(resource);
+  bindItemEvents(item, resource);
+  isRefreshing = false;
+}
+
+function updateItemClass(item, resource) {
+  item.classList.remove('is-pass', 'is-fail', 'is-skip');
+  if (resource.analysis.isCompliant || resource.analysis.isExempt) {
+    item.classList.add('is-pass');
+  } else {
+    item.classList.add('is-fail');
+  }
+}
+
+function buildItemHTML(resource) {
+  const analysis = resource.analysis;
+
+  // Determine status icon: compliant/exempt → ✅, needs fix → ❌
+  let statusIcon;
+  if (analysis.isCompliant || analysis.isExempt) {
+    statusIcon = '✅';
+  } else {
+    statusIcon = '❌';
+  }
+
+  // For compliant or exempt resources, show simple green status
+  if (analysis.isCompliant || analysis.isExempt) {
+    var sizeTag = `<span class="tag tag-green">✓ ${analysis.originalWidth}×${analysis.originalHeight}</span>`;
+    var blankTag = `<span class="tag tag-green">已合规</span>`;
+    var cropTag = '';
+    var suggestTag = '';
+    var exemptTag = '';
+  } else {
+    // Not yet compliant: show full diagnostic info
+    var sizeTag;
+    if (analysis.isSizeCompliant) {
+      sizeTag = `<span class="tag tag-green">✓ ${analysis.originalWidth}×${analysis.originalHeight}</span>`;
+    } else {
+      sizeTag = `<span class="tag tag-red">✗ ${analysis.originalWidth}×${analysis.originalHeight}</span>`;
+    }
+
+    var blankTag;
+    if (analysis.hasBlank) {
+      blankTag = `<span class="tag tag-red">存在空白像素</span>`;
+    } else {
+      blankTag = `<span class="tag tag-green">无空白像素</span>`;
+    }
+
+    var cropTag = '';
+    if (analysis.hasBlank && analysis.contentBounds) {
+      cropTag = `<span class="arrow-tag">→ 裁切 ${analysis.croppedWidth}×${analysis.croppedHeight}</span>`;
+    }
+
+    var suggestTag = '';
+    if (analysis.needsFix) {
+      suggestTag = `<span class="arrow-tag">→</span><span class="tag tag-yellow">建议 ${analysis.suggestedWidth}×${analysis.suggestedHeight}</span>`;
+    }
+
+    var exemptTag = '';
+  }
+
+  const relativePath = resource.file.webkitRelativePath || resource.file.name;
+
+  // Build thumbnail group: original → fixed
+  let thumbGroupHTML;
+  if (analysis.needsFix && !analysis.isExempt && resource.fixedThumbnailUrl) {
+    thumbGroupHTML = `
+      <div class="thumb-group">
+        <div class="thumb-wrap">
+          <div class="thumb"><img src="${resource.thumbnailUrl}" alt="" loading="lazy"></div>
+          <div class="thumb-label">${analysis.originalWidth}×${analysis.originalHeight}</div>
+        </div>
+        <span class="thumb-arrow">→</span>
+        <div class="thumb-wrap">
+          <div class="thumb"><img src="${resource.fixedThumbnailUrl}" alt="" loading="lazy"></div>
+          <div class="thumb-label">${analysis.suggestedWidth}×${analysis.suggestedHeight}</div>
+        </div>
+      </div>`;
+  } else {
+    thumbGroupHTML = `
+      <div class="thumb-group">
+        <div class="thumb-wrap">
+          <div class="thumb"><img src="${resource.thumbnailUrl}" alt="" loading="lazy"></div>
+          <div class="thumb-label">${analysis.originalWidth}×${analysis.originalHeight}</div>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="checkbox-wrap">
+      <input type="checkbox" ${resource.selected ? 'checked' : ''} data-action="select">
+    </div>
+    ${thumbGroupHTML}
+    <div class="resource-info">
+      <div class="resource-name" title="${resource.file.name}">${statusIcon} ${resource.file.name}</div>
+      <div class="resource-path" title="${relativePath}">${relativePath}</div>
+      <div class="resource-details">
+        ${sizeTag}
+        ${blankTag}
+        ${cropTag}
+        ${suggestTag}
+        ${exemptTag}
+      </div>
+    </div>
+    <div class="resource-actions">
+      <div class="custom-size">
+        <input type="text" class="size-input" value="${resource.customWidth}" data-action="width" title="宽度 (支持算式如 512*2)">
+        <button class="lock-btn ${resource.aspectLocked ? 'locked' : 'unlocked'}" data-action="lock" title="${resource.aspectLocked ? '已锁定比例，点击解锁' : '未锁定比例，点击锁定'}">${resource.aspectLocked ? '🔒' : '🔗'}</button>
+        <input type="text" class="size-input" value="${resource.customHeight}" data-action="height" title="高度 (支持算式如 512*2)">
+      </div>
+      <button class="btn btn-sm btn-success" data-action="fix" ${(!analysis.needsFix || analysis.isExempt) ? 'disabled' : ''} title="修正当前图片">🔧 修正</button>
+      <button class="btn btn-sm" data-action="export" title="导出自定义尺寸">📤 导出</button>
+      <button class="btn btn-sm" data-action="restore" title="还原为原始尺寸">↩ 还原</button>
+    </div>
+  `;
+}
+
+function bindItemEvents(item, resource) {
+  // Checkbox
+  const checkbox = item.querySelector('[data-action="select"]');
+  checkbox.addEventListener('change', () => {
+    resource.selected = checkbox.checked;
+    updateStats();
+  });
+
+  // Lock button
+  const lockBtn = item.querySelector('[data-action="lock"]');
+  lockBtn.addEventListener('click', () => {
+    resource.aspectLocked = !resource.aspectLocked;
+    lockBtn.className = `lock-btn ${resource.aspectLocked ? 'locked' : ''}`;
+    lockBtn.textContent = resource.aspectLocked ? '🔒' : '🔗';
+    lockBtn.className = `lock-btn ${resource.aspectLocked ? 'locked' : 'unlocked'}`;
+    lockBtn.title = resource.aspectLocked ? '已锁定比例，点击解锁' : '未锁定比例，点击锁定';
+  });
+
+  // Width input
+  const widthInput = item.querySelector('[data-action="width"]');
+  widthInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      handleSizeInput(resource, 'width', widthInput.value);
+      refreshResourceItem(resource);
+    }
+  });
+  widthInput.addEventListener('blur', () => {
+    if (isRefreshing) return;
+    handleSizeInput(resource, 'width', widthInput.value);
+    refreshResourceItem(resource);
+  });
+
+  // Height input
+  const heightInput = item.querySelector('[data-action="height"]');
+  heightInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      handleSizeInput(resource, 'height', heightInput.value);
+      refreshResourceItem(resource);
+    }
+  });
+  heightInput.addEventListener('blur', () => {
+    if (isRefreshing) return;
+    handleSizeInput(resource, 'height', heightInput.value);
+    refreshResourceItem(resource);
+  });
+
+  // Fix button
+  const fixBtn = item.querySelector('[data-action="fix"]');
+  fixBtn.addEventListener('click', () => fixResource(resource));
+
+  // Export button
+  const exportBtn = item.querySelector('[data-action="export"]');
+  exportBtn.addEventListener('click', () => exportCustomSize(resource));
+
+  // Restore button
+  const restoreBtn = item.querySelector('[data-action="restore"]');
+  restoreBtn.addEventListener('click', () => {
+    resource.customWidth = resource.analysis.originalWidth;
+    resource.customHeight = resource.analysis.originalHeight;
+    refreshResourceItem(resource);
+    showToast('已还原为原始尺寸', 'info');
+  });
+}
+
+function handleSizeInput(resource, dimension, rawValue) {
+  let value;
+  try {
+    // Support expressions like 512*2, 1024/2, 256+128
+    const sanitized = rawValue.replace(/[^0-9.+\-*/()]/g, '');
+    value = Function('"use strict"; return (' + sanitized + ')')();
+  } catch {
+    showToast('无效的数值表达式', 'error');
+    return;
+  }
+
+  if (isNaN(value) || value <= 0) {
+    showToast('数值必须大于 0', 'error');
+    return;
+  }
+
+  value = Math.round(value);
+  value = ceilToMultipleOf4(value);
+
+  if (dimension === 'width') {
+    resource.customWidth = value;
+    if (resource.aspectLocked) {
+      let linkedHeight = Math.round(value / resource.originalAspectRatio);
+      linkedHeight = ceilToMultipleOf4(linkedHeight);
+      resource.customHeight = linkedHeight;
+    }
+  } else {
+    resource.customHeight = value;
+    if (resource.aspectLocked) {
+      let linkedWidth = Math.round(value * resource.originalAspectRatio);
+      linkedWidth = ceilToMultipleOf4(linkedWidth);
+      resource.customWidth = linkedWidth;
+    }
+  }
+}
+
+// ============ Fix & Export ============
+async function fixResource(resource) {
+  const analysis = resource.analysis;
+  if (!analysis.needsFix || analysis.isExempt) {
+    showToast('该资源无需修正', 'info');
+    return;
+  }
+
+  // Process: crop blank → pad to 4x
+  const processedCanvas = processImage(resource.canvas, analysis);
+
+  // Save back
+  const saved = await saveToOriginal(resource, processedCanvas);
+  if (saved) {
+    // Reload the resource
+    resource.canvas = processedCanvas;
+    resource.analysis = analyzeResource(processedCanvas);
+    resource.thumbnailUrl = createThumbnail(processedCanvas);
+    resource.fixedThumbnailUrl = '';
+    resource.customWidth = resource.analysis.suggestedWidth;
+    resource.customHeight = resource.analysis.suggestedHeight;
+    resource.originalAspectRatio = processedCanvas.width / processedCanvas.height;
+    refreshResourceItem(resource);
+    updateStats();
+    showToast(`${resource.file.name} 修正完成`, 'success');
+  }
+}
+
+// Request directory write permission once for batch operations
+async function ensureDirWritePermission() {
+  if (state.dirHandle) {
+    try {
+      const permission = await state.dirHandle.requestPermission({ mode: 'readwrite' });
+      return permission === 'granted';
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+async function saveToOriginal(resource, canvas) {
+  const extension = getExtension(resource.file.name);
+
+  // Try File System Access API first
+  if (resource.fileHandle) {
+    try {
+      const writable = await resource.fileHandle.createWritable();
+      const blob = await canvasToBlob(canvas, extension);
+      await writable.write(blob);
+      await writable.close();
+      return true;
+    } catch (error) {
+      showToast(`写入失败: ${error.message}，将下载为新文件`, 'warning');
+    }
+  }
+
+  // Fallback: download
+  downloadBlob(await canvasToBlob(canvas, extension), resource.file.name);
+  return true;
+}
+
+async function exportCustomSize(resource) {
+  const targetWidth = resource.customWidth;
+  const targetHeight = resource.customHeight;
+
+  let sourceCanvas = resource.canvas;
+  // First apply standard fix (crop + pad) if needed
+  if (resource.analysis.needsFix && !resource.analysis.isExempt) {
+    sourceCanvas = processImage(resource.canvas, resource.analysis);
+  }
+
+  let outputCanvas;
+  if (targetWidth === sourceCanvas.width && targetHeight === sourceCanvas.height) {
+    outputCanvas = sourceCanvas;
+  } else {
+    outputCanvas = resizeImageNoStretch(sourceCanvas, targetWidth, targetHeight);
+  }
+
+  const extension = getExtension(resource.file.name);
+  const blob = await canvasToBlob(outputCanvas, extension);
+  const nameBase = resource.file.name.replace(/\.[^.]+$/, '');
+  const exportName = `${nameBase}_${targetWidth}x${targetHeight}.${extension}`;
+  downloadBlob(blob, exportName);
+  showToast(`已导出 ${exportName}`, 'success');
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// ============ Batch Operations ============
+function toggleSelectAll(checked) {
+  state.resources.forEach(r => {
+    r.selected = checked;
+    const item = document.getElementById(`resource-${r.id}`);
+    if (item) {
+      const checkbox = item.querySelector('[data-action="select"]');
+      if (checkbox) checkbox.checked = checked;
+    }
+  });
+  updateStats();
+}
+
+function clearAll() {
+  state.resources = [];
+  document.getElementById('resourceList').innerHTML = '';
+  updateStats();
+  updateUIVisibility();
+  showToast('已清空列表', 'info');
+}
+
+async function batchFixSelected() {
+  const selected = state.resources.filter(r => r.selected);
+  if (selected.length === 0) {
+    showToast('请先勾选需要修复的资源', 'warning');
+    return;
+  }
+
+  const toFix = selected.filter(r => r.analysis.needsFix && !r.analysis.isExempt);
+  if (toFix.length === 0) {
+    showToast('所选资源均已合规，无需修正', 'success');
+    return;
+  }
+
+  // Pre-request directory write permission to avoid per-file popups
+  await ensureDirWritePermission();
+
+  showProgress('批量修复中…', 0, toFix.length);
+
+  for (let i = 0; i < toFix.length; i++) {
+    const resource = toFix[i];
+    updateProgress(i + 1, toFix.length);
+
+    const processedCanvas = processImage(resource.canvas, resource.analysis);
+    await saveToOriginal(resource, processedCanvas);
+
+    resource.canvas = processedCanvas;
+    resource.analysis = analyzeResource(processedCanvas);
+    resource.thumbnailUrl = createThumbnail(processedCanvas);
+    resource.fixedThumbnailUrl = '';
+    resource.customWidth = resource.analysis.suggestedWidth;
+    resource.customHeight = resource.analysis.suggestedHeight;
+    resource.originalAspectRatio = processedCanvas.width / processedCanvas.height;
+    refreshResourceItem(resource);
+
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+
+  hideProgress();
+  updateStats();
+  showToast(`已修复 ${toFix.length} 个资源（共选中 ${selected.length} 个）`, 'success');
+}
+
+async function autoFixAndExport() {
+  const toFix = state.resources.filter(r => r.analysis.needsFix && !r.analysis.isExempt);
+  if (toFix.length === 0) {
+    showToast('所有资源均已合规，无需修正 🎉', 'success');
+    return;
+  }
+
+  // Pre-request directory write permission to avoid per-file popups
+  await ensureDirWritePermission();
+
+  showProgress('一键修复并导出中…', 0, toFix.length);
+
+  for (let i = 0; i < toFix.length; i++) {
+    const resource = toFix[i];
+    updateProgress(i + 1, toFix.length);
+
+    const processedCanvas = processImage(resource.canvas, resource.analysis);
+    await saveToOriginal(resource, processedCanvas);
+
+    resource.canvas = processedCanvas;
+    resource.analysis = analyzeResource(processedCanvas);
+    resource.thumbnailUrl = createThumbnail(processedCanvas);
+    resource.fixedThumbnailUrl = '';
+    resource.customWidth = resource.analysis.suggestedWidth;
+    resource.customHeight = resource.analysis.suggestedHeight;
+    resource.originalAspectRatio = processedCanvas.width / processedCanvas.height;
+    refreshResourceItem(resource);
+
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+
+  hideProgress();
+  updateStats();
+  showToast(`已自动修复并导出 ${toFix.length} 个不合规资源`, 'success');
+}
+
+// ============ Progress UI ============
+function showProgress(title, current, total) {
+  const overlay = document.getElementById('progressOverlay');
+  overlay.classList.add('active');
+  document.getElementById('progressTitle').textContent = title;
+  updateProgress(current, total);
+}
+
+function updateProgress(current, total) {
+  const percent = total > 0 ? Math.round((current / total) * 100) : 0;
+  document.getElementById('progressFill').style.width = percent + '%';
+  document.getElementById('progressText').textContent = `${current} / ${total}`;
+}
+
+function hideProgress() {
+  document.getElementById('progressOverlay').classList.remove('active');
+}
+
+// ============ Stats ============
+function updateStats() {
+  const total = state.resources.length;
+  const pass = state.resources.filter(r => r.analysis.isCompliant || r.analysis.isExempt).length;
+  const fail = total - pass;
+  const selected = state.resources.filter(r => r.selected).length;
+
+  document.getElementById('statTotal').textContent = total;
+  document.getElementById('statPass').textContent = pass;
+  document.getElementById('statFail').textContent = fail;
+  document.getElementById('statSelected').textContent = selected;
+  document.getElementById('statTotal2').textContent = total;
+  document.getElementById('statPass2').textContent = pass;
+  document.getElementById('statFail2').textContent = fail;
+
+  // Sync selectAll checkbox
+  const selectAllCheckbox = document.getElementById('selectAll');
+  if (total > 0 && selected === total) {
+    selectAllCheckbox.checked = true;
+    selectAllCheckbox.indeterminate = false;
+  } else if (selected > 0) {
+    selectAllCheckbox.checked = false;
+    selectAllCheckbox.indeterminate = true;
+  } else {
+    selectAllCheckbox.checked = false;
+    selectAllCheckbox.indeterminate = false;
+  }
+}
+
+function updateUIVisibility() {
+  const hasResources = state.resources.length > 0;
+  document.getElementById('dropZone').style.display = hasResources ? 'none' : '';
+  document.getElementById('statsBar').style.display = hasResources ? '' : 'none';
+  document.getElementById('bottomBar').style.display = hasResources ? '' : 'none';
+
+  if (!hasResources) {
+    document.getElementById('resourceList').innerHTML = '';
+  }
+}
+
+// ============ Keyboard Shortcut ============
+document.addEventListener('keydown', (event) => {
+  // Ctrl+A to select all
+  if ((event.ctrlKey || event.metaKey) && event.key === 'a') {
+    if (document.activeElement.tagName !== 'INPUT') {
+      event.preventDefault();
+      const selectAllCheckbox = document.getElementById('selectAll');
+      const allSelected = state.resources.every(r => r.selected);
+      toggleSelectAll(!allSelected);
+      selectAllCheckbox.checked = !allSelected;
+    }
+  }
+});
+
+// ============ Prevent default drag on body ============
+// (handled by body-level dragover/drop listeners above)
+
+// ============ Init ============
+updateUIVisibility();
+</script>
+</body>
+</html>
